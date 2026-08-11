@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>환율 보고</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#00857e" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<style>
+  :root {
+    --teal: #00857e;
+    --teal-dark: #006b65;
+    --bg: #f4f6f5;
+    --card: #ffffff;
+    --text: #1c2320;
+    --muted: #7b8783;
+    --line: #e2e8e6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121614;
+      --card: #1c2422;
+      --text: #eaf0ee;
+      --muted: #8b9793;
+      --line: #2c3633;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    padding: max(16px, env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 100vh;
+    max-width: 520px;
+    margin-inline: auto;
+  }
+  h1 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--muted);
+    margin: 4px 0 0;
+    letter-spacing: -0.2px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 20px;
+  }
+  .date {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+  }
+  .sub {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .head {
+    display: flex;
+    font-size: 11.5px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 8px;
+    margin-top: 18px;
+  }
+  .head span:first-child { flex: 0 0 68px; }
+  .head span { flex: 1; text-align: right; }
+  .row {
+    display: flex;
+    align-items: baseline;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .row:last-child { border-bottom: none; padding-bottom: 0; }
+  .cur {
+    flex: 0 0 68px;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+  }
+  .val {
+    flex: 1;
+    text-align: right;
+    font-size: 19px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.4px;
+  }
+  .val.recv { color: var(--muted); font-weight: 500; }
+  button {
+    width: 100%;
+    padding: 15px;
+    border: none;
+    border-radius: 14px;
+    background: var(--teal);
+    color: #fff;
+    font-size: 15.5px;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  button:active { background: var(--teal-dark); }
+  button.ghost {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    font-weight: 500;
+    font-size: 14px;
+    padding: 12px;
+  }
+  .warn {
+    background: #fff4e5;
+    border: 1px solid #ffd9a8;
+    color: #8a5300;
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  @media (prefers-color-scheme: dark) {
+    .warn { background: #2e2311; border-color: #574012; color: #f0c078; }
+  }
+  .hide { display: none; }
+  a.src {
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+    text-decoration: none;
+    padding: 4px 0 8px;
+  }
+</style>
+</head>
+<body>
+  <h1>하나은행 환율 보고</h1>
+
+  <div id="warn" class="warn hide"></div>
+
+  <div class="card">
+    <div class="date" id="date">불러오는 중…</div>
+    <div class="sub" id="meta">&nbsp;</div>
+
+    <div class="head">
+      <span>&nbsp;</span><span>보낼 때</span><span>받을 때</span>
+    </div>
+    <div class="row">
+      <span class="cur">USD 1</span>
+      <span class="val" id="usd-send">–</span>
+      <span class="val recv" id="usd-recv">–</span>
+    </div>
+    <div class="row">
+      <span class="cur">EUR 1</span>
+      <span class="val" id="eur-send">–</span>
+      <span class="val recv" id="eur-recv">–</span>
+    </div>
+  </div>
+
+  <button id="copy">보고 문구 복사</button>
+  <button id="reload" class="ghost">새로고침</button>
+  <a class="src" href="https://www.kebhana.com/cont/mall/mall15/mall1501/index.jsp?_menuNo=23100" target="_blank" rel="noopener">하나은행 고시 원본 보기</a>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let report = "";
+
+// 한국 시간 기준 YYYY-MM-DD
+function kstToday() {
+  const t = new Date(Date.now() + 9 * 3600000);
+  return t.toISOString().slice(0, 10);
+}
+
+function render(d) {
+  $("date").textContent = `[${d.dateLabel}] 환율 보고`;
+  const m = d.meta || {};
+  $("meta").textContent =
+    [m.baseDate, m.round ? `${m.round}회차(최초)` : "최초 고시", m.announcedAt && `고시 ${m.announcedAt}`]
+      .filter(Boolean).join(" · ");
+  $("usd-send").textContent = d.usd.send;
+  $("usd-recv").textContent = d.usd.receive;
+  $("eur-send").textContent = d.eur.send;
+  $("eur-recv").textContent = d.eur.receive;
+
+  report =
+    `[${d.dateLabel}] 환율 보고 (보낼 때 / 받을 때)\n\n` +
+    `USD 1 : ${d.usd.send} / ${d.usd.receive}\n` +
+    `EUR 1 : ${d.eur.send} / ${d.eur.receive}`;
+
+  // 오늘 날짜와 다르면 안내 (주말·공휴일이면 정상, 평일이면 갱신 지연)
+  const today = kstToday();
+  const w = $("warn");
+  if (d.baseDate !== today) {
+    const day = new Date(today + "T00:00:00Z").getUTCDay();
+    w.textContent = (day === 0 || day === 6)
+      ? "오늘은 고시가 없어 가장 최근 영업일 환율입니다."
+      : `오늘(${today}) 고시가 아직 반영되지 않아 ${d.baseDate} 환율을 보여줍니다. 잠시 후 새로고침 해보세요.`;
+    w.classList.remove("hide");
+  } else {
+    w.classList.add("hide");
+  }
+}
+
+async function load() {
+  try {
+    const res = await fetch("data.json?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const d = await res.json();
+    localStorage.setItem("lastRates", JSON.stringify(d));
+    render(d);
+  } catch (e) {
+    const cached = localStorage.getItem("lastRates");
+    if (cached) {
+      render(JSON.parse(cached));
+      $("warn").textContent = "오프라인 상태라 마지막으로 받은 환율을 보여줍니다.";
+      $("warn").classList.remove("hide");
+    } else {
+      $("date").textContent = "불러오지 못했습니다";
+      $("meta").textContent = e.message;
+    }
+  }
+}
+
+$("copy").addEventListener("click", async () => {
+  if (!report) return;
+  try {
+    await navigator.clipboard.writeText(report);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = report;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+  }
+  const b = $("copy");
+  b.textContent = "복사 완료!";
+  setTimeout(() => (b.textContent = "보고 문구 복사"), 1500);
+});
+
+$("reload").addEventListener("click", load);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+
+load();
+</script>
+</body>
+</html>

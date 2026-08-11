@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>환율</title>
+<style>
+  /* 작은 플로팅 창·위젯용 압축 화면. 버튼 없이 숫자만 크게. */
+  :root {
+    --teal: #00857e;
+    --bg: #ffffff;
+    --text: #1c2320;
+    --muted: #7b8783;
+    --line: #e2e8e6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #171d1b; --text: #eaf0ee; --muted: #8b9793; --line: #2c3633; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    padding: 10px 12px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "Malgun Gothic", "Noto Sans KR", sans-serif;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+  }
+  .top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 5px;
+  }
+  .date { font-size: 13px; font-weight: 700; letter-spacing: -0.3px; }
+  .cols { font-size: 10px; color: var(--muted); }
+  .row { display: flex; align-items: baseline; gap: 6px; }
+  .cur {
+    flex: 0 0 38px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--teal);
+  }
+  .v {
+    flex: 1;
+    text-align: right;
+    font-size: 17px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.5px;
+  }
+  .v.r { font-weight: 500; color: var(--muted); }
+  .err { font-size: 11px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <span class="date" id="date">…</span>
+    <span class="cols">보낼 때 / 받을 때</span>
+  </div>
+  <div class="row"><span class="cur">USD</span><span class="v" id="us">–</span><span class="v r" id="ur">–</span></div>
+  <div class="row"><span class="cur">EUR</span><span class="v" id="es">–</span><span class="v r" id="er">–</span></div>
+<script>
+const $ = (i) => document.getElementById(i);
+async function load() {
+  try {
+    const d = await (await fetch("data.json?t=" + Date.now(), { cache: "no-store" })).json();
+    localStorage.setItem("lastRates", JSON.stringify(d));
+    show(d);
+  } catch (e) {
+    const c = localStorage.getItem("lastRates");
+    if (c) show(JSON.parse(c)); else $("date").textContent = "불러오기 실패";
+  }
+}
+function show(d) {
+  $("date").textContent = d.dateLabel;
+  $("us").textContent = d.usd.send;
+  $("ur").textContent = d.usd.receive;
+  $("es").textContent = d.eur.send;
+  $("er").textContent = d.eur.receive;
+}
+// 위젯은 오래 떠 있으므로 10분마다 갱신
+setInterval(load, 600000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+load();
+</script>
+</body>
+</html>
